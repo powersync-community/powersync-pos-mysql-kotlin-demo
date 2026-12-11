@@ -17,6 +17,7 @@ The companion repo for the PowerSync guide *Migrating a MySQL and Kotlin App to 
 ## Run it
 
 ```bash
+cp .env.template .env               # local-development passwords; edit if you like
 docker compose up -d --build        # MySQL + the API on http://localhost:8081
 cd android && ./gradlew installDebug  # with an emulator running
 ```
@@ -25,11 +26,12 @@ The app makes up a terminal ID on first launch. Every terminal is in the same st
 
 ## The back office
 
-There's no admin UI. Change the catalog with SQL:
+There's no admin UI. Change the catalog with SQL, as root (the password is in `.env`, and the container already has it):
 
 ```bash
-docker compose exec mysql mysql -uroot -ppos pos -e "UPDATE products SET price = 4.75 WHERE sku = 'LATTE'"
-docker compose exec mysql mysql -uroot -ppos pos -e "UPDATE products SET active = FALSE WHERE sku = 'BAGEL'"
+sql() { docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" pos -e "$1"' sh "$1"; }
+sql "UPDATE products SET price = 4.75 WHERE sku = 'LATTE'"
+sql "UPDATE products SET active = FALSE WHERE sku = 'BAGEL'"
 ```
 
 On `main`, the app shows these after **Refresh**.

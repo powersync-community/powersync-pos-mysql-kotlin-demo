@@ -4,13 +4,13 @@ services:
   mysql:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: pos # local development only
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env (cp .env.template .env)}
       MYSQL_DATABASE: pos
     volumes:
       - mysql-data:/var/lib/mysql
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ppos"] # TCP: not healthy during first-run init
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"] # TCP: not healthy during first-run init
       interval: 2s
       retries: 60
 
@@ -21,6 +21,8 @@ services:
         condition: service_healthy
     volumes:
       - api-keys:/keys
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env (cp .env.template .env)}
     ports:
       - "8081:8081"
     restart: unless-stopped
