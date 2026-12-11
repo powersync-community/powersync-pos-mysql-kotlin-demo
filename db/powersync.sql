@@ -1,6 +1,6 @@
 -- What PowerSync needs from MySQL, besides GTID mode (see docker-compose.yml).
 -- Runs after init.sql on an empty volume. On an existing database, run it by hand:
---   docker compose exec -T mysql mysql -uroot -ppos < db/powersync.sql
+--   docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < db/powersync.sql
 CREATE USER 'powersync'@'%' IDENTIFIED BY 'powersync'; -- local development password
 -- Read the binlog (replication), and snapshot the tables (SELECT). No other privileges.
 GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'powersync'@'%';
