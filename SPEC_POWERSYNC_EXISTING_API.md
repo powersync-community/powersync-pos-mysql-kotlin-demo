@@ -41,6 +41,7 @@ The PowerSync side follows the Stage 0 recipe (`recipe.md`); this spec doesn't r
   GRANT SELECT ON pos.* TO 'powersync'@'%';
   ```
 - No changes to the app's tables: no checkpoint table, no per-table enablement.
+- **Deviation (the `.env` convention):** the `powersync` user's password is a literal local-development credential, `powersync`, in both `db/powersync.sql` and `powersync/service.yaml`, and isn't in `.env`. The article quotes both lines; MySQL runs `.sql` init files as-is, so reading env would turn the DBA's SQL checklist into a shell script; and the two must match. Every other password comes from `.env`.
 - **Workaround (Carl, 2026-11-27):** a `powersync_heartbeat` row updated every 5 s by a MySQL event. Without it, a device can stop applying downloads after an upload when MySQL is idle for 30 s (Service issue: the MySQL module doesn't advance the replication head for write checkpoints). Remove it once the Service is fixed.
 
 **Acceptance criteria**

@@ -27,6 +27,7 @@ Some baseline choices exist only so those branches stay small. They're marked **
 ```
 /
 ├── SPEC.md, README.md
+├── .env.template        # Local-development settings; copy to .env (gitignored)
 ├── docker-compose.yml   # MySQL + the API
 ├── db/init.sql          # Schema and seed data (runs on an empty volume)
 ├── server/              # Spring Boot (Kotlin), built in Docker
@@ -38,8 +39,9 @@ Some baseline choices exist only so those branches stay small. They're marked **
 ### docker-compose.yml
 
 - Compose project name `mysql-kotlin-pos`, so it runs beside other demos.
-- `mysql`: `mysql:8.4`, database `pos`, root password `pos` (local development only), `./db/init.sql` mounted into `/docker-entrypoint-initdb.d/`, a named volume, a `mysqladmin ping` healthcheck. **No host port**: the back office uses `docker compose exec mysql mysql …`.
-- `server`: built from `server/`, port **8081**, starts once `mysql` is healthy. Its signing key lives in a named volume.
+- `mysql`: `mysql:8.4`, database `pos`, root password from `.env` (`MYSQL_ROOT_PASSWORD`, `pos` in `.env.template`; local development only), `./db/init.sql` mounted into `/docker-entrypoint-initdb.d/`, a named volume, a `mysqladmin ping` healthcheck. **No host port**: the back office uses `docker compose exec mysql mysql …`.
+- `server`: built from `server/`, port **8081**, starts once `mysql` is healthy. Its signing key lives in a named volume. Compose passes it `MYSQL_ROOT_PASSWORD`; `application.properties` reads it as `${MYSQL_ROOT_PASSWORD}`.
+- Every password comes from `.env` (`cp .env.template .env`). Without one, `docker compose up` stops with "Set MYSQL_ROOT_PASSWORD in .env" rather than starting with an empty password.
 
 ### db/init.sql
 
@@ -58,8 +60,9 @@ CREATE TABLE sale_lines (id CHAR(36) PRIMARY KEY DEFAULT (UUID()), sale_id, stor
 - Seed: 8 products (a coffee counter) and one store, `11111111-1111-4111-8111-111111111111`. There's no stores table: the API puts every terminal in that store.
 
 **Acceptance criteria**
-- `docker compose up -d --build` on an empty volume creates the three tables and 8 active products.
-- `docker compose exec mysql mysql -uroot -ppos pos -e "SELECT sku, price FROM products"` lists them.
+- `cp .env.template .env && docker compose up -d --build` on an empty volume creates the three tables and 8 active products.
+- `docker compose exec mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" pos -e "SELECT sku, price FROM products"'` lists them.
+- Without `.env`, `docker compose up` fails with the "Set MYSQL_ROOT_PASSWORD in .env" message.
 
 ## 2. Server (`server/`)
 
@@ -148,7 +151,7 @@ Kotlin, Jetpack Compose (Material 3), one Activity, one screen. Ktor client (OkH
 
 ## 4. README.md
 
-Short: prerequisites (Docker, JDK 17, the Android SDK and an emulator), `docker compose up -d --build`, `cd android && ./gradlew installDebug`, back-office SQL examples.
+Short: prerequisites (Docker, JDK 17, the Android SDK and an emulator), `cp .env.template .env`, `docker compose up -d --build`, `cd android && ./gradlew installDebug`, back-office SQL examples.
 
 ## Out of scope (deliberately)
 
