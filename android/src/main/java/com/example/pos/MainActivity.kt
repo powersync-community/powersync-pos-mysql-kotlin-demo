@@ -23,10 +23,11 @@ class PosApp : Application() {
         val api = Api(terminalId)
         // The local database. Every read and write goes here; PowerSync keeps it in sync with MySQL.
         val db = PowerSyncDatabase(factory = DatabaseDriverFactory(this), schema = AppSchema, dbFilename = "pos.db")
-        val connector = PosConnector(api)
+        val uploader = SaleUploader(api)
         val scope = MainScope()
-        scope.launch { db.connect(connector) } // works offline too: it keeps retrying
-        register = Register(db, connector, terminalId, scope)
+        // Works offline too: it keeps retrying.
+        scope.launch { db.connect(endpoint = POWERSYNC_URL, authenticator = ApiAuthenticator(api), uploader = uploader) }
+        register = Register(db, uploader, terminalId, scope)
     }
 }
 

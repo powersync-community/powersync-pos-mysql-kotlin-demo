@@ -1,32 +1,37 @@
 package com.example.pos
 
 import com.powersync.PowerSyncDatabase
-import com.powersync.connectors.PowerSyncBackendConnector
-import com.powersync.connectors.PowerSyncCredentials
+import com.powersync.connectors.Authenticator
+import com.powersync.connectors.MutationUploader
 import com.powersync.db.crud.CrudEntry
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Connects PowerSync to the API: its tokens for the PowerSync Service, its POST /api/sales for uploads. */
-class PosConnector(private val api: Api) : PowerSyncBackendConnector() {
+/** Gives PowerSync the API's own token. The PowerSync Service checks it against the API's JWKS. */
+class ApiAuthenticator(private val api: Api) : Authenticator {
+    // Cached in Api: calls the API on first use and after invalidateCredentials().
+    override suspend fun resolveCredentials() = api.token()
+
+    // The SDK calls this when the PowerSync Service rejects the token, e.g. after it expires.
+    override fun invalidateCredentials() = api.clearToken()
+}
+
+/** Uploads each local transaction (a sale or refund, plus its lines) through the existing POST /api/sales. */
+class SaleUploader(private val api: Api) : MutationUploader {
     /**
      * The latest write the API refused for good, until the cashier dismisses it.
      * Production: this is lost if the app restarts first. Keep it in a local-only table.
      */
     val rejection = MutableStateFlow<String?>(null)
 
-    // Calls the API when the SDK connects without a cached token (e.g. at app start) and when the token expires.
-    override suspend fun fetchCredentials() =
-        PowerSyncCredentials(endpoint = POWERSYNC_URL, token = api.fetchToken().token)
-
     /**
-     * Uploads the oldest local transaction: a sale or a refund, plus its lines. The SDK calls this whenever
-     * there are local writes, and again (after a delay) if it throws.
+     * Uploads the oldest local transaction. The SDK calls this whenever there are local writes,
+     * and again (after a delay) if it throws.
      */
-    override suspend fun uploadData(database: PowerSyncDatabase) {
-        val tx = database.getNextCrudTransaction() ?: return
+    override suspend fun uploadMutations(onDatabase: PowerSyncDatabase) {
+        val tx = onDatabase.getNextCrudTransaction() ?: return
         val sale = tx.crud.first { it.table == "sales" } // the app only ever inserts
         val lines = tx.crud.filter { it.table == "sale_lines" }
         try {
