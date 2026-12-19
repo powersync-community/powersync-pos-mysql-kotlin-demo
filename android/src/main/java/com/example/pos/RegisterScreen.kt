@@ -37,7 +37,7 @@ fun RegisterScreen(r: Register) {
     val products by r.products.collectAsState(emptyList())
     val sales by r.sales.collectAsState(emptyList())
     val status by r.status.collectAsState(null)
-    val rejection by r.connector.rejection.collectAsState()
+    val rejection by r.uploader.rejection.collectAsState()
     LazyColumn(
         Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)
             .semantics { testTagsAsResourceId = true }, // lets uiautomator see the test tags
@@ -57,7 +57,7 @@ fun RegisterScreen(r: Register) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(message, Modifier.weight(1f).padding(12.dp))
-                    TextButton(onClick = { r.connector.rejection.value = null }) { Text("Dismiss") }
+                    TextButton(onClick = { r.uploader.rejection.value = null }) { Text("Dismiss") }
                 }
             }
         }
