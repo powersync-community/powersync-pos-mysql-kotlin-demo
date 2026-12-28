@@ -52,13 +52,20 @@ class Api(val terminalId: String) {
         http.post("/api/auth/token") { setBody(mapOf("terminal_id" to terminalId)) }.body<Token>()
             .also { token = it.token }
 
+    /** The cached token, or a new one on first use or after clearToken(). */
+    suspend fun token(): String = token ?: fetchToken().token
+
+    fun clearToken() {
+        token = null
+    }
+
     suspend fun postSale(sale: SaleRequest) {
         withToken { http.post("/api/sales") { bearerAuth(it); setBody(sale) } }
     }
 
     private suspend fun withToken(call: suspend (String) -> HttpResponse): HttpResponse =
         try {
-            call(token ?: fetchToken().token)
+            call(token())
         } catch (e: ClientRequestException) {
             if (e.response.status != HttpStatusCode.Unauthorized) throw e
             call(fetchToken().token) // expired: once more with a new token

@@ -19,7 +19,7 @@ data class Sale(
 
 /** The register's state, read from and written to the local database. */
 class Register(
-    private val db: PowerSyncDatabase, val connector: PosConnector, val terminalId: String,
+    private val db: PowerSyncDatabase, val uploader: SaleUploader, val terminalId: String,
     private val scope: CoroutineScope,
 ) {
     val cart = mutableStateListOf<Product>() // one entry per item

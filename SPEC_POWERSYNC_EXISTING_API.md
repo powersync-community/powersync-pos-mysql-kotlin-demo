@@ -5,7 +5,7 @@
 Take the baseline (`main`, see `SPEC.md`) and make the terminal work offline with PowerSync, while:
 
 - keeping MySQL as the source of truth, with the same tables
-- keeping the Spring Boot API as the only write path: `uploadData` calls the existing `POST /api/sales`
+- keeping the Spring Boot API as the only write path: the mutation uploader calls the existing `POST /api/sales`
 - keeping the refund rule (a sale can only be refunded once, else `409`) on the server, unchanged
 - keeping the back office as plain SQL. Its changes now reach terminals through the binlog, with no Refresh
 
@@ -23,7 +23,7 @@ The PowerSync side follows the Stage 0 recipe (`recipe.md`); this spec doesn't r
 | | Baseline (`main`) | After |
 |---|---|---|
 | Reads | `GET /api/products`, `GET /api/sales` | Watched queries on local SQLite |
-| Writes | `POST /api/sales`; fails offline | Local write → upload queue → `uploadData` → the same `POST` |
+| Writes | `POST /api/sales`; fails offline | Local write → upload queue → mutation uploader → the same `POST` |
 | Back-office changes | Seen after Refresh | Binlog → PowerSync → terminal, no action needed |
 | Sale and line IDs | MySQL `UUID()` | The device's `uuid()`; the API stores them |
 | `sold_at` | Server time | Device time when the sale was rung up |
@@ -84,10 +84,10 @@ The PowerSync side follows the Stage 0 recipe (`recipe.md`); this spec doesn't r
 
 - Dependency `com.powersync:core:1.16.1`; `POWERSYNC_URL = "http://10.0.2.2:8090"`.
 - **Schema** (`Schema.kt`): only the columns the app reads. `products(sku, name, price real)`, `sales(terminal_id, sold_at, total real, kind, original_sale_id)`, `sale_lines(sale_id, product_id, qty integer, unit_price real)`. `DECIMAL` syncs as a number, so money columns are `real`.
-- **Database:** one `PowerSyncDatabase` (`pos.db`), opened in the `Application`, `connect(PosConnector(api))` at startup. Works offline; keeps retrying.
-- **`PosConnector`:**
-  - `fetchCredentials()`: the API's own token, `PowerSyncCredentials(POWERSYNC_URL, token)`.
-  - `uploadData()`: one local transaction (a sale or refund, plus its lines) → one `POST /api/sales` with the local IDs and `sold_at`. Classification (L0.2): `2xx` applied; `401` the API client already retried with a new token, so throw and let the SDK retry; any other `4xx` rejected for good: remember the error for the banner and carry on; network error, timeout or `5xx`: throw, never complete.
+- **Database:** one `PowerSyncDatabase` (`pos.db`), opened in the `Application`, `connect(endpoint = POWERSYNC_URL, authenticator = ApiAuthenticator(api), uploader = SaleUploader(api))` at startup. Works offline; keeps retrying.
+- **Connection** (`Sync.kt`), split into the two SDK interfaces:
+  - `ApiAuthenticator.resolveCredentials()`: the API's own token, cached in `Api`. `invalidateCredentials()` clears the cache, so the next call fetches a new token.
+  - `SaleUploader.uploadMutations()`: one local transaction (a sale or refund, plus its lines) → one `POST /api/sales` with the local IDs and `sold_at`. Classification (L0.2): `2xx` applied; `401` the API client already retried with a new token, so throw and let the SDK retry; any other `4xx` rejected for good: remember the error for the banner and carry on; network error, timeout or `5xx`: throw, never complete.
 - **Reads:** `db.watch(...)` for the catalog and the recent sales (same SQL shape as the API's `GET /api/sales`), collected in Compose. Remove the Refresh button, the `GET` calls and their DTOs, the load-after-write code and the "couldn't reach the server" path.
 - **Writes:** one `writeTransaction` per sale: `SELECT uuid()` for the sale's ID, `uuid()` inside each line's `INSERT`, `sold_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`. A refund is one `INSERT`. No HTTP call, no error path for the network.
 - **Status line** (tag `sync_status`), MAUI wording, no count: *"Offline."* / *"Offline. Changes pending."* / *"Changes pending."* (connected but uploads failing), hidden otherwise. Pending = `SELECT EXISTS(SELECT 1 FROM ps_crud)` watched.
